@@ -70,6 +70,7 @@ pub struct AppState {
     pub commit_prompt: Option<String>,
     pub commit_target: CommitTarget,
     pub ignore_prompt: Option<String>,
+    pub tag_prompt: Option<TagPrompt>,
     pub discard_prompt: Option<String>,
     pub history: Vec<crate::fossil::TimelineEntry>,
     pub history_diff: Option<String>,
@@ -104,6 +105,15 @@ pub enum CommitTarget {
     Current,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum TagPrompt {
+    Action,
+    Add(String),
+    Delete(String),
+    EditOld(String),
+    EditNew { old: String, new: String },
+}
+
 impl App {
     fn new(debug_enabled: bool) -> Self {
         Self {
@@ -119,6 +129,7 @@ impl App {
                 commit_prompt: None,
                 commit_target: CommitTarget::Selected,
                 ignore_prompt: None,
+                tag_prompt: None,
                 discard_prompt: None,
                 history: Vec::new(),
                 history_diff: None,
@@ -575,6 +586,152 @@ impl App {
         self.state.ignore_prompt = None;
     }
 
+    fn selected_commit_rid(&self) -> Option<String> {
+        if self.state.tab != Tab::Timeline {
+            return None;
+        }
+        self.state
+            .repo
+            .as_ref()?
+            .timeline
+            .get(self.state.timeline_selected)
+            .map(|entry| entry.rid.clone())
+    }
+
+    fn timeline_tags(&self) -> Vec<String> {
+        let Some(repo) = &self.state.repo else {
+            return Vec::new();
+        };
+        let Some(entry) = repo.timeline.get(self.state.timeline_selected) else {
+            return Vec::new();
+        };
+        entry
+            .tags
+            .split(',')
+            .map(str::trim)
+            .filter(|tag| !tag.is_empty())
+            .filter(|tag| !repo.branches.iter().any(|branch| branch == tag))
+            .map(str::to_string)
+            .collect()
+    }
+
+    fn start_tag(&mut self) {
+        if self.selected_commit_rid().is_none() {
+            self.state.error = Some("Select a Timeline entry before adding a tag".to_string());
+        } else if self.timeline_tags().is_empty() {
+            self.state.tag_prompt = Some(TagPrompt::Add(String::new()));
+        } else {
+            self.state.tag_prompt = Some(TagPrompt::Action);
+        }
+    }
+
+    fn submit_tag(&mut self) {
+        let Some(prompt) = self.state.tag_prompt.take() else {
+            return;
+        };
+        let Some(rid) = self.selected_commit_rid() else {
+            self.state.error = Some("Select a Timeline entry before adding a tag".to_string());
+            return;
+        };
+        let result = match prompt {
+            TagPrompt::Add(tag) => {
+                let tag = tag.trim();
+                if tag.is_empty() {
+                    self.state.error = Some("Tag cannot be empty".to_string());
+                    return;
+                }
+                self.client.add_tag(tag, &rid)
+            }
+            TagPrompt::Delete(tag) => {
+                let tag = tag.trim();
+                if tag.is_empty() {
+                    self.state.error = Some("Tag cannot be empty".to_string());
+                    return;
+                }
+                self.client.cancel_tag(tag, &rid)
+            }
+            TagPrompt::EditNew { old, new } => {
+                let new = new.trim();
+                if new.is_empty() {
+                    self.state.error = Some("Tag cannot be empty".to_string());
+                    return;
+                }
+                self.client
+                    .cancel_tag(old.trim(), &rid)
+                    .and_then(|_| self.client.add_tag(new, &rid))
+            }
+            TagPrompt::Action | TagPrompt::EditOld(_) => return,
+        };
+        match result {
+            Ok(_) => {
+                self.refresh();
+                self.state.redraw = true;
+            }
+            Err(err) => self.state.error = Some(err.to_string()),
+        }
+    }
+
+    fn cancel_tag(&mut self) {
+        self.state.tag_prompt = None;
+    }
+
+    fn handle_tag_input(&mut self, code: KeyCode) {
+        let tags = self.timeline_tags();
+        let Some(prompt) = self.state.tag_prompt.as_mut() else {
+            return;
+        };
+        if matches!(code, KeyCode::Esc) {
+            self.cancel_tag();
+            return;
+        }
+        match prompt {
+            TagPrompt::Action => match code {
+                KeyCode::Char('a') | KeyCode::Char('A') => *prompt = TagPrompt::Add(String::new()),
+                KeyCode::Char('d') | KeyCode::Char('D') => {
+                    *prompt = TagPrompt::Delete(String::new())
+                }
+                KeyCode::Char('e') | KeyCode::Char('E') => {
+                    *prompt = TagPrompt::EditOld(String::new())
+                }
+                _ => {}
+            },
+            TagPrompt::EditOld(old) => match code {
+                KeyCode::Enter => {
+                    let value = old.trim().to_string();
+                    if !tags.iter().any(|tag| tag == &value) {
+                        self.state.error = Some("Tag not found on selected commit".to_string());
+                    } else {
+                        *prompt = TagPrompt::EditNew {
+                            old: value,
+                            new: String::new(),
+                        };
+                    }
+                }
+                KeyCode::Backspace => {
+                    old.pop();
+                }
+                KeyCode::Char(c) => old.push(c),
+                _ => {}
+            },
+            TagPrompt::Add(value) | TagPrompt::Delete(value) => match code {
+                KeyCode::Enter => self.submit_tag(),
+                KeyCode::Backspace => {
+                    value.pop();
+                }
+                KeyCode::Char(c) => value.push(c),
+                _ => {}
+            },
+            TagPrompt::EditNew { new, .. } => match code {
+                KeyCode::Enter => self.submit_tag(),
+                KeyCode::Backspace => {
+                    new.pop();
+                }
+                KeyCode::Char(c) => new.push(c),
+                _ => {}
+            },
+        }
+    }
+
     fn start_commit(&mut self, target: CommitTarget) {
         self.state.commit_target = target;
         self.state.commit_prompt = Some(String::new());
@@ -955,6 +1112,10 @@ impl App {
                             self.handle_ignore_input(code);
                             continue;
                         }
+                        if self.state.tag_prompt.is_some() {
+                            self.handle_tag_input(code);
+                            continue;
+                        }
                         if self.state.discard_prompt.is_some() {
                             self.handle_discard_input(code);
                             continue;
@@ -981,6 +1142,9 @@ impl App {
                             KeyCode::Char('f') => self.start_commit(CommitTarget::Current),
                             KeyCode::Char('a') => self.toggle_select_all(),
                             KeyCode::Char('i') => self.start_ignore(),
+                            KeyCode::Char('T') if self.state.tab == Tab::Timeline => {
+                                self.start_tag()
+                            }
                             KeyCode::Char('e') => self.open_in_editor(),
                             KeyCode::Char('d') => self.start_discard(),
                             KeyCode::Char('o') => self.open_current_file(),

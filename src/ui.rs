@@ -1,4 +1,4 @@
-use crate::app::{AppState, CommitTarget, PreviewKind, Tab};
+use crate::app::{AppState, CommitTarget, PreviewKind, Tab, TagPrompt};
 use ratatui::prelude::*;
 use ratatui::style::{Color, Modifier, Style};
 use ratatui::text::{Line, Span, Text};
@@ -456,6 +456,23 @@ pub fn draw(frame: &mut Frame, state: &mut AppState) {
             areas[2].y + 1,
         ));
         Paragraph::new(text).block(Block::default().borders(Borders::ALL).title("Ignore"))
+    } else if let Some(prompt) = &state.tag_prompt {
+        let text = tag_prompt_text(prompt);
+        let input_offset = match prompt {
+            TagPrompt::Add(value) => Some("add tag: ".chars().count() + value.chars().count()),
+            TagPrompt::Delete(value) => {
+                Some("delete tag: ".chars().count() + value.chars().count())
+            }
+            TagPrompt::EditOld(value) => Some("edit tag: ".chars().count() + value.chars().count()),
+            TagPrompt::EditNew { new, .. } => {
+                Some("new tag: ".chars().count() + new.chars().count())
+            }
+            TagPrompt::Action => None,
+        };
+        if let Some(input_offset) = input_offset {
+            cursor = Some((areas[2].x + 1 + input_offset as u16, areas[2].y + 1));
+        }
+        Paragraph::new(text).block(Block::default().borders(Borders::ALL).title("Tag"))
     } else if let Some(path) = &state.discard_prompt {
         let text = confirmation_prompt("discard changes in ", path, "?");
         cursor = Some((
@@ -486,6 +503,16 @@ pub fn draw(frame: &mut Frame, state: &mut AppState) {
             Span::raw(" all/none  "),
             key_span("p", Color::Yellow),
             Span::raw(" sync  "),
+            if state.tab == Tab::Timeline {
+                key_span("T", Color::Yellow)
+            } else {
+                Span::raw("")
+            },
+            if state.tab == Tab::Timeline {
+                Span::raw(" tag  ")
+            } else {
+                Span::raw("")
+            },
             key_span("e", Color::Yellow),
             Span::raw(" edit  "),
             key_span("o", Color::Yellow),
@@ -577,6 +604,26 @@ fn centered_rect(percent_x: u16, percent_y: u16, r: Rect) -> Rect {
             Constraint::Percentage((100 - percent_x) / 2),
         ])
         .split(popup_layout[1])[1]
+}
+
+fn tag_prompt_text(prompt: &TagPrompt) -> Text<'static> {
+    let (label, value, hint) = match prompt {
+        TagPrompt::Action => ("tag action: ", "[a]dd  [e]dit  [d]elete", "Esc cancel"),
+        TagPrompt::Add(value) => ("add tag: ", value.as_str(), "Esc cancel · Enter confirm"),
+        TagPrompt::Delete(value) => ("delete tag: ", value.as_str(), "Esc cancel · Enter confirm"),
+        TagPrompt::EditOld(value) => ("edit tag: ", value.as_str(), "Esc cancel · Enter confirm"),
+        TagPrompt::EditNew { new, .. } => ("new tag: ", new.as_str(), "Esc cancel · Enter confirm"),
+    };
+    Text::from(vec![
+        Line::from(vec![
+            Span::raw(label),
+            Span::styled(
+                value.to_string(),
+                Style::default().bg(Color::DarkGray).fg(Color::White),
+            ),
+        ]),
+        Line::from(Span::styled(hint, Style::default().fg(Color::DarkGray))),
+    ])
 }
 
 fn commit_prompt_text(target: &str, msg: &str) -> Text<'static> {
@@ -980,6 +1027,7 @@ mod tests {
             commit_prompt: None,
             commit_target: CommitTarget::Selected,
             ignore_prompt: None,
+            tag_prompt: None,
             discard_prompt: None,
             history: vec![],
             history_diff: None,
@@ -1076,6 +1124,7 @@ mod tests {
             commit_prompt: None,
             commit_target: CommitTarget::Selected,
             ignore_prompt: None,
+            tag_prompt: None,
             discard_prompt: None,
             history: vec![],
             history_diff: None,
@@ -1123,6 +1172,7 @@ mod tests {
             commit_prompt: None,
             commit_target: CommitTarget::Selected,
             ignore_prompt: None,
+            tag_prompt: None,
             discard_prompt: None,
             history: vec![],
             history_diff: None,
@@ -1168,6 +1218,7 @@ mod tests {
             commit_prompt: None,
             commit_target: CommitTarget::Selected,
             ignore_prompt: None,
+            tag_prompt: None,
             discard_prompt: None,
             history: vec![],
             history_diff: None,

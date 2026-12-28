@@ -18,6 +18,7 @@ browse files, see history, preview changes, and commit or sync without extra fri
 - Commit subsets of files without a staging area
 - Start with a small, practical MVP and refine it over time
 - Show a clear "not in a checkout" state when launched outside Fossil
+- Add, edit, and delete tags on selected Timeline commits with `T`
 
 ## Important URLs
 
@@ -140,7 +141,7 @@ lazyfossil’s main screen is built around four views: Changes, Working tree, Fi
 
 This project follows semantic versioning: `MAJOR.MINOR.PATCH`.
 
-Current version: `0.8.2`.
+Current version: `0.8.4`.
 
 ## Star History
 

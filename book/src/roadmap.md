@@ -52,4 +52,4 @@
 
 This project follows semantic versioning: `MAJOR.MINOR.PATCH`.
 
-Current version: `0.8.1`.
+Current version: `0.8.4`.

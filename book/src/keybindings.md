@@ -7,6 +7,7 @@
 - Mouse click: select an item in the left pane
 - Mouse wheel / `PageUp` / `PageDown`: scroll the details pane; over the left pane it moves the selection instead
 - Timeline rows can show commit tags next to the hash
+- `T`: manage tags on the selected Timeline commit; choose add, edit, or delete when tags already exist
 
 ## Working tree actions
 

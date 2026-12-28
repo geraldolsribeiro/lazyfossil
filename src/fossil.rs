@@ -137,6 +137,14 @@ impl FossilClient {
         self.run(&build_commit_args(paths, message))
     }
 
+    pub fn add_tag(&self, tag: &str, rid: &str) -> std::result::Result<String, FossilError> {
+        self.run(&build_tag_args(tag, rid))
+    }
+
+    pub fn cancel_tag(&self, tag: &str, rid: &str) -> std::result::Result<String, FossilError> {
+        self.run(&["tag", "cancel", tag, rid])
+    }
+
     pub fn ignore_glob(&self, pattern: &str) -> std::result::Result<String, FossilError> {
         let root = self
             .checkout_root
@@ -240,6 +248,10 @@ fn build_rm_args(paths: &[String]) -> Vec<&str> {
         args.push(path.as_str());
     }
     args
+}
+
+fn build_tag_args<'a>(tag: &'a str, rid: &'a str) -> Vec<&'a str> {
+    vec!["tag", "add", tag, rid]
 }
 
 fn update_ignore_file(root: &Path, pattern: &str) -> std::io::Result<()> {
@@ -500,6 +512,14 @@ mod tests {
         let paths = vec!["missing.txt".to_string()];
         let args = build_rm_args(&paths);
         assert_eq!(args, vec!["rm", "missing.txt"]);
+    }
+
+    #[test]
+    fn builds_tag_arguments_for_commit() {
+        assert_eq!(
+            build_tag_args("release", "abc123"),
+            vec!["tag", "add", "release", "abc123"]
+        );
     }
 
     #[test]
