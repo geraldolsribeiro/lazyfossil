@@ -3,6 +3,17 @@ all:
 	cargo fmt --all
 	cargo run --release -- --debug
 
+.PHONY: install_rust_deps
+install_rust_deps:
+	sudo apt install -y rustup
+	rustup default stable
+	cargo install cargo-edit
+
+.PHONY: upgrade
+upgrade:
+	cargo upgrade --incompatible
+	cargo update --verbose
+
 .PHONY: doc
 doc:
 	$(MAKE) -C book/
