@@ -576,7 +576,20 @@ impl App {
         let Some(path) = self.state.ignore_prompt.take() else {
             return;
         };
-        match self.client.ignore_glob(&path) {
+        let is_versioned = self
+            .state
+            .repo
+            .as_ref()
+            .and_then(|repo| repo.files.iter().find(|file| file.path == path))
+            .is_some_and(|file| file.status != "extra");
+
+        let result = if is_versioned {
+            self.client.forget_file(&path)
+        } else {
+            self.client.ignore_glob(&path)
+        };
+
+        match result {
             Ok(_) => self.refresh(),
             Err(err) => self.state.error = Some(err.to_string()),
         }

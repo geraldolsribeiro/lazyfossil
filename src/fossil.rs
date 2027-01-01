@@ -158,6 +158,10 @@ impl FossilClient {
         self.run(&["revert", "--", path])
     }
 
+    pub fn forget_file(&self, path: &str) -> std::result::Result<String, FossilError> {
+        self.run(&build_forget_args(path))
+    }
+
     pub fn remove_files(&self, paths: &[String]) -> std::result::Result<String, FossilError> {
         self.run(&build_rm_args(paths))
     }
@@ -248,6 +252,10 @@ fn build_rm_args(paths: &[String]) -> Vec<&str> {
         args.push(path.as_str());
     }
     args
+}
+
+fn build_forget_args(path: &str) -> Vec<&str> {
+    vec!["forget", path]
 }
 
 fn build_tag_args<'a>(tag: &'a str, rid: &'a str) -> Vec<&'a str> {
@@ -512,6 +520,14 @@ mod tests {
         let paths = vec!["missing.txt".to_string()];
         let args = build_rm_args(&paths);
         assert_eq!(args, vec!["rm", "missing.txt"]);
+    }
+
+    #[test]
+    fn builds_forget_arguments_for_a_versioned_file() {
+        assert_eq!(
+            build_forget_args("tracked.txt"),
+            vec!["forget", "tracked.txt"]
+        );
     }
 
     #[test]

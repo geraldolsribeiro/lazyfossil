@@ -450,12 +450,22 @@ pub fn draw(frame: &mut Frame, state: &mut AppState) {
         ));
         Paragraph::new(text).block(Block::default().borders(Borders::ALL).title("Commit"))
     } else if let Some(path) = &state.ignore_prompt {
-        let text = confirmation_prompt("ignore ", path, "?");
+        let versioned = state
+            .repo
+            .as_ref()
+            .and_then(|repo| repo.files.iter().find(|file| file.path == *path))
+            .is_some_and(|file| file.status != "extra");
+        let (action, title, action_width) = if versioned {
+            ("forget tracking of ", "Forget", 19)
+        } else {
+            ("ignore ", "Ignore", 7)
+        };
+        let text = confirmation_prompt(action, path, "?");
         cursor = Some((
-            areas[2].x + 1 + 7 + path.chars().count() as u16,
+            areas[2].x + 1 + action_width + path.chars().count() as u16,
             areas[2].y + 1,
         ));
-        Paragraph::new(text).block(Block::default().borders(Borders::ALL).title("Ignore"))
+        Paragraph::new(text).block(Block::default().borders(Borders::ALL).title(title))
     } else if let Some(prompt) = &state.tag_prompt {
         let text = tag_prompt_text(prompt);
         let input_offset = match prompt {
@@ -496,7 +506,7 @@ pub fn draw(frame: &mut Frame, state: &mut AppState) {
             key_span("Space", Color::Yellow),
             Span::raw(" select  "),
             key_span("i", Color::Yellow),
-            Span::raw(" ignore  "),
+            Span::raw(" ignore/forget  "),
             key_span("c", Color::Yellow),
             Span::raw(" commit  "),
             key_span("a", Color::Yellow),
